@@ -181,17 +181,17 @@ class LogService
     }
 
     /**
-     * Last lines of the newest log file for the shared link (log.shared), secrets masked.
+     * End of the newest log file (skipping files starting with "debug") as plain text for the shared link
+     * (log.shared), secrets masked. Reads only the last 512 kB.
      */
     public static function sharedText(int $lines = 300): string
     {
-        // files() is sorted newest first
-        $path = self::files()[0] ?? null;
-        $tail = $path !== null ? self::read($path, max(0, File::size($path) - 512 * 1024))['lines'] : [];
-
-        if ($tail === []) {
+        $path = collect(self::files())->first(fn (string $file) => !str_starts_with(basename($file), 'debug'));
+        if ($path === null) {
             return __('No log entries.') . "\n";
         }
+
+        $tail = self::read($path, max(0, File::size($path) - 512 * 1024))['lines'];
 
         return self::maskSecrets(implode("\n", array_slice($tail, -$lines))) . "\n";
     }

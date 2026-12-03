@@ -63,27 +63,28 @@ function systemAdmin(bool $isAdmin = true): User
 }
 
 describe('LogService::sharedText', function () {
-    it('reads only the newest log file', function () {
-        writeLog(logEntry('2026-12-01 10:00:00', 'old file'), 'old.log');
-        touch(storage_path('logs/old.log'), time() - 3600);
-        writeLog(logEntry('2026-12-03 10:00:00', 'newest file'));
+    it('returns the end of the newest log and skips the debug log', function () {
+        writeLog(logEntry('2026-12-01 10:00:00', 'older') . logEntry('2026-12-03 10:00:00', 'newest'));
+        writeLog(logEntry('2026-12-03 11:00:00', 'debug noise'), 'debug-2026-12-03.log');
+        touch(storage_path('logs/debug-2026-12-03.log'), time() + 60);
 
-        expect(LogService::sharedText())->toContain('newest file')->not->toContain('old file');
+        $text = LogService::sharedText();
+
+        expect($text)->toContain('older')->toContain('newest')->not->toContain('debug noise');
     });
 
-    it('returns the last lines of the file', function () {
+    it('limits the number of lines', function () {
         $content = '';
         for ($i = 0; $i < 400; $i++) {
-            $content .= logEntry('2026-12-03 10:00:00', "line {$i}");
+            $content .= logEntry('2026-12-03 10:00:00', "entry {$i}");
         }
         writeLog($content);
 
         $text = LogService::sharedText(300);
 
-        expect(substr_count($text, "\n"))->toBe(300)
-            ->and($text)->toContain('line 399')
-            ->toContain('line 100')
-            ->not->toContain('line 99 ');
+        expect(substr_count($text, '] testing.ERROR:'))->toBe(300)
+            ->and($text)->toContain('entry 399')
+            ->not->toContain('entry 99 ');
     });
 
     it('masks secrets in the message and trace', function () {
