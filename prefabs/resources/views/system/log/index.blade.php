@@ -3,9 +3,9 @@
         <div class="page-header">
             <h1 class="hide-mobile">{{ __('Logs')}}</h1>
             <div class="d-flex align-items-center gap-2">
-                @if (Route::has('system.log.share'))
+                @if (config('boilerplate.log_share.enabled') && Route::has('system.log.share'))
                     <button type="button" class="btn btn-secondary" id="log-share-button" data-url="{{ route('system.log.share') }}">
-                        <i class="fa-solid fa-share-nodes me-2"></i><span>{{ __('Share link (15 min)') }}</span>
+                        <i class="fa-solid fa-share-nodes me-2"></i><span>{{ __('Share link (:minutes min)', ['minutes' => config('boilerplate.log_share.minutes')]) }}</span>
                     </button>
                 @endif
                 <x-boilerplate::form-button :action="route('system.log.clear')" :confirm="__('Do you really want to clear all logs?')" :label="__('Clear logs')" />

@@ -13,22 +13,13 @@ class ActivityObserver
     public function creating(Activity|Model $activity): void
     {
         if (!app()->runningInConsole()) {
-            $activity->ip = $this->getIp();
+            // Forwarding headers count only from proxies trusted via trustProxies(), so the IP cannot be spoofed.
+            $activity->ip = request()->ip();
             if (empty($activity->actor_id) && auth()->check()) {
                 $activity->actor()->associate(auth()->user());
             }
         } else {
             $activity->ip = 'localhost';
         }
-    }
-
-    /**
-     * Client IP as resolved by Laravel. Forwarding headers (X-Forwarded-For, ...)
-     * are honoured only when the request comes from a proxy trusted via the
-     * TrustProxies middleware, so clients cannot spoof the logged IP.
-     */
-    public function getIp(): ?string
-    {
-        return request()->ip();
     }
 }

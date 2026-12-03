@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\URL;
 use SteelAnts\LaravelBoilerplate\Http\Controllers\SharedLogController;
 use SteelAnts\LaravelBoilerplate\Services\LogService;
 
-// Prefab classes the application gets from boilerplate:install.
+// Prefab classes the application gets from install:boilerplate.
 if (!class_exists(\App\Http\Controllers\Controller::class)) {
     eval('namespace App\Http\Controllers; abstract class Controller extends \Illuminate\Routing\Controller {}');
 }
@@ -43,9 +43,9 @@ function writeLog(string $content, string $file = 'laravel.log'): void
     File::put(storage_path('logs' . DIRECTORY_SEPARATOR . $file), $content);
 }
 
-function logEntry(string $time, string $level, string $message, int $traceLines = 0): string
+function logEntry(string $time, string $message, int $traceLines = 0): string
 {
-    $entry = "[{$time}] testing.{$level}: {$message}\n";
+    $entry = "[{$time}] testing.ERROR: {$message}\n";
     if ($traceLines > 0) {
         $entry .= "[stacktrace]\n";
         for ($i = 0; $i < $traceLines; $i++) {
@@ -57,47 +57,45 @@ function logEntry(string $time, string $level, string $message, int $traceLines 
     return $entry;
 }
 
-describe('LogService shared text', function () {
+function systemAdmin(bool $isAdmin = true): User
+{
+    return (new User())->forceFill(['id' => 1, 'is_system_admin' => $isAdmin]);
+}
+
+describe('LogService::sharedText', function () {
     it('returns the latest entries newest first over all files', function () {
-        writeLog(logEntry('2026-12-01 10:00:00', 'INFO', 'older') . logEntry('2026-12-03 10:00:00', 'ERROR', 'newest'));
-        writeLog(logEntry('2026-12-02 10:00:00', 'WARNING', 'middle'), 'other.log');
+        writeLog(logEntry('2026-12-01 10:00:00', 'older') . logEntry('2026-12-03 10:00:00', 'newest'));
+        writeLog(logEntry('2026-12-02 10:00:00', 'middle'), 'other.log');
 
-        $messages = array_column(LogService::recentEntries(), 'message');
+        $text = LogService::sharedText();
 
-        expect($messages)->toBe(['newest', 'middle', 'older']);
+        expect(strpos($text, 'newest'))->toBeLessThan(strpos($text, 'middle'))
+            ->and(strpos($text, 'middle'))->toBeLessThan(strpos($text, 'older'));
     });
 
     it('limits the number of entries and trace lines', function () {
         $content = '';
-        for ($i = 0; $i < LogService::SHARE_LIMIT + 20; $i++) {
-            $content .= logEntry(sprintf('2026-12-03 10:%02d:%02d', intdiv($i, 60), $i % 60), 'ERROR', "entry {$i}", 15);
+        for ($i = 0; $i < 170; $i++) {
+            $content .= logEntry(sprintf('2026-12-03 10:%02d:%02d', intdiv($i, 60), $i % 60), "entry {$i}", 15);
         }
         writeLog($content);
 
         $text = LogService::sharedText();
 
-        expect(substr_count($text, '] ERROR:'))->toBe(LogService::SHARE_LIMIT)
+        expect(substr_count($text, '] testing.ERROR:'))->toBe(150)
             ->and($text)->toContain('#9 /app/File9.php')
-            ->not->toContain('#10 /app/File10.php')
-            ->toContain('5 more trace lines');
-    });
-
-    it('filters by level and search', function () {
-        writeLog(logEntry('2026-12-03 10:00:00', 'ERROR', 'payment failed') . logEntry('2026-12-03 10:01:00', 'INFO', 'payment ok') . logEntry('2026-12-03 10:02:00', 'ERROR', 'mail failed'));
-
-        expect(array_column(LogService::recentEntries(level: 'error', search: 'payment'), 'message'))->toBe(['payment failed']);
+            ->not->toContain('#10 /app/File10.php');
     });
 
     it('masks secrets in the message and trace', function () {
         writeLog(logEntry(
             '2026-12-03 10:00:00',
-            'ERROR',
-            'Login {"password":"hunter2","api_key":"ak-123","user":"john","nested":"{\"token\":\"tk-9\"}"} Authorization: Bearer abc.def.ghi client_secret=cs-777',
+            'Login {"password":"hunter 2","api_key":"ak-123","user":"john","nested":"{\"token\":\"tk-9\"}"} Authorization: Bearer abc.def.ghi client_secret=cs-777',
         ) . "#0 /app/Http.php(1): call('password=pw-555')\n");
 
         $text = LogService::sharedText();
 
-        expect($text)->not->toContain('hunter2')
+        expect($text)->not->toContain('hunter')
             ->not->toContain('ak-123')
             ->not->toContain('tk-9')
             ->not->toContain('abc.def.ghi')
@@ -113,22 +111,20 @@ describe('LogService shared text', function () {
 
 describe('shared log route', function () {
     it('returns the latest entries as plain text for a valid signed link', function () {
-        writeLog(logEntry('2026-12-03 10:00:00', 'ERROR', 'last error'));
+        writeLog(logEntry('2026-12-03 10:00:00', 'last error'));
 
         $this->get(URL::temporarySignedRoute('log.shared', now()->addMinutes(15)))
             ->assertOk()
             ->assertHeader('Content-Type', 'text/plain; charset=UTF-8')
-            ->assertSee('last error');
+            ->assertSee('last error')
+            ->assertCookieMissing(config('session.cookie'));
     });
 
-    it('rejects a link without signature', function () {
+    it('rejects a link without signature or with a changed one', function () {
+        $url = URL::temporarySignedRoute('log.shared', now()->addMinutes(15));
+
         $this->get('/log-shared')->assertForbidden();
-    });
-
-    it('rejects a link with a changed parameter', function () {
-        $url = URL::temporarySignedRoute('log.shared', now()->addMinutes(15), ['level' => 'ERROR']);
-
-        $this->get(str_replace('level=ERROR', 'level=DEBUG', $url))->assertForbidden();
+        $this->get($url . 'x')->assertForbidden();
     });
 
     it('rejects an expired link', function () {
@@ -139,38 +135,35 @@ describe('shared log route', function () {
         $this->get($url)->assertForbidden();
     });
 
-    it('does not start a session', function () {
-        $this->get(URL::temporarySignedRoute('log.shared', now()->addMinutes(15)))
-            ->assertOk()
-            ->assertCookieMissing(config('session.cookie'));
+    it('returns 404 when the feature is disabled', function () {
+        config()->set('boilerplate.log_share.enabled', false);
+
+        $this->get(URL::temporarySignedRoute('log.shared', now()->addMinutes(15)))->assertNotFound();
     });
 });
 
 describe('generating the shared link', function () {
-    it('requires login', function () {
+    it('requires login and a system admin', function () {
         $this->postJson('/system/log/share')->assertUnauthorized();
+        $this->actingAs(systemAdmin(false))->postJson('/system/log/share')->assertForbidden();
     });
 
-    it('requires a system admin', function () {
-        $user = (new User())->forceFill(['id' => 1, 'is_system_admin' => false]);
+    it('returns a signed link valid for the configured time', function () {
+        config()->set('boilerplate.log_share.minutes', 5);
+        writeLog(logEntry('2026-12-03 10:00:00', 'shared error'));
 
-        $this->actingAs($user)->postJson('/system/log/share')->assertForbidden();
-    });
-
-    it('returns a signed link with the filters', function () {
-        writeLog(logEntry('2026-12-03 10:00:00', 'ERROR', 'shared error') . logEntry('2026-12-03 10:01:00', 'INFO', 'shared info'));
-        $user = (new User())->forceFill(['id' => 1, 'is_system_admin' => true]);
-
-        $url = $this->actingAs($user)->postJson('/system/log/share', ['level' => 'ERROR'])->assertOk()->json('url');
-
+        $url = $this->actingAs(systemAdmin())->postJson('/system/log/share')->assertOk()->json('url');
         auth()->logout();
 
-        $this->get($url)->assertOk()->assertSee('shared error')->assertDontSee('shared info');
+        $this->get($url)->assertOk()->assertSee('shared error');
+
+        $this->travel(6)->minutes();
+        $this->get($url)->assertForbidden();
     });
 
-    it('rejects an unknown level', function () {
-        $user = (new User())->forceFill(['id' => 1, 'is_system_admin' => true]);
+    it('returns 404 when the feature is disabled', function () {
+        config()->set('boilerplate.log_share.enabled', false);
 
-        $this->actingAs($user)->postJson('/system/log/share', ['level' => 'FOO'])->assertUnprocessable();
+        $this->actingAs(systemAdmin())->postJson('/system/log/share')->assertNotFound();
     });
 });

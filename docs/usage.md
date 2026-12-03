@@ -34,21 +34,23 @@ APP_SYSTEM_ADMINS=1,2
 ### Shared log link
 
 For troubleshooting, a system admin can send someone the latest log entries without giving them an
-account. The **Share link (15 min)** button on the Logs page (`system.log.share`) creates a signed URL
-to the `log.shared` route:
+account. The **Share link** button on the Logs page (`system.log.share`) creates a signed URL to the
+`log.shared` route:
 
-- valid for 15 minutes, no login or session, max 30 requests per minute,
-- plain text with the latest 150 entries over all log files, newest first,
-- every entry has its time, level, message (shortened to 2000 characters) and at most 10 trace lines,
+- valid for 15 minutes by default, no login or session, max 30 requests per minute,
+- plain text with the latest 150 entries over all log files, newest first, at most 10 trace lines each,
 - passwords, tokens, API keys, secrets, cookies and `Authorization` values are replaced with `***`,
-- optional `level` and `search` filters are part of the signature, so they cannot be changed,
 - a changed, unsigned or expired URL returns 403.
 
 The URL is only returned to the browser, it is never logged or stored. Anyone with the URL can read the
 logs until it expires, so share it only with the person who needs it.
 
-To turn the feature off, remove the `log.shared` and `system.log.share` routes from `routes/web.php`;
-the button hides when the route is missing.
+```env
+# turn the feature off (button hidden, both routes return 404)
+BOILERPLATE_LOG_SHARE=false
+# link validity in minutes
+BOILERPLATE_LOG_SHARE_MINUTES=15
+```
 
 
 ## Navigation
