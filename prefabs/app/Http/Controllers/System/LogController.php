@@ -4,6 +4,8 @@ namespace App\Http\Controllers\System;
 
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\Rule;
 use SteelAnts\LaravelBoilerplate\Services\LogService;
 
 class LogController extends BaseController
@@ -54,6 +56,25 @@ class LogController extends BaseController
         }
 
         return redirect()->route('system.log.index');
+    }
+
+    /**
+     * Signed link to the latest log entries, valid LogService::SHARE_MINUTES without login.
+     * The URL is only returned, never logged or stored.
+     */
+    public function share(Request $request)
+    {
+        $filters = $request->validate([
+            'level'  => ['nullable', Rule::in(LogService::LEVELS)],
+            'search' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $expiresAt = now()->addMinutes(LogService::SHARE_MINUTES);
+
+        return response()->json([
+            'url'        => URL::temporarySignedRoute('log.shared', $expiresAt, array_filter($filters)),
+            'expires_at' => $expiresAt->toIso8601String(),
+        ]);
     }
 
     public function clear()

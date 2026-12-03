@@ -17,6 +17,21 @@ class LogService
 
     public const STATS_LEVELS = ['ERROR', 'WARNING', 'INFO', 'DEBUG'];
 
+    /**
+     * Shared log link (system.log.share / log.shared): validity, entry count and shortening.
+     */
+    public const SHARE_MINUTES = 15;
+
+    public const SHARE_LIMIT = 150;
+
+    public const SHARE_TRACE_LINES = 10;
+
+    public const SHARE_MESSAGE_LENGTH = 2000;
+
+    public const SHARE_READ_SIZE = 2 * 1024 * 1024;
+
+    public const LEVELS = ['EMERGENCY', 'ALERT', 'CRITICAL', 'ERROR', 'WARNING', 'NOTICE', 'INFO', 'DEBUG'];
+
     public static function directory(): string
     {
         return storage_path('logs');
@@ -178,6 +193,145 @@ class LogService
             'lines'  => explode("\n", substr($content, 0, $end)),
             'offset' => $offset + $end + 1,
         ];
+    }
+
+    /**
+     * Newest entries over all log files, newest first.
+     * Each entry is ['time' => string, 'level' => string, 'message' => string, 'trace' => string[]].
+     * Only the last SHARE_READ_SIZE bytes of every file are scanned.
+     */
+    public static function recentEntries(int $limit = self::SHARE_LIMIT, ?string $level = null, ?string $search = null): array
+    {
+        $entries = [];
+        foreach (self::files() as $path) {
+            array_push($entries, ...self::parseEntries(self::readTail($path, self::SHARE_READ_SIZE)));
+        }
+
+        if ($level !== null && $level !== '') {
+            $entries = array_filter($entries, fn (array $entry) => strcasecmp($entry['level'], $level) === 0);
+        }
+
+        if ($search !== null && $search !== '') {
+            $entries = array_filter($entries, fn (array $entry) => stripos($entry['message'] . "\n" . implode("\n", $entry['trace']), $search) !== false);
+        }
+
+        usort($entries, fn (array $a, array $b) => strcmp($b['time'], $a['time']));
+
+        return array_slice($entries, 0, $limit);
+    }
+
+    /**
+     * Plain text of recentEntries() for the shared link: shortened message and trace, secrets masked.
+     */
+    public static function sharedText(?string $level = null, ?string $search = null): string
+    {
+        $entries = self::recentEntries(self::SHARE_LIMIT, $level, $search);
+        if ($entries === []) {
+            return __('No log entries.') . "\n";
+        }
+
+        $blocks = [];
+        foreach ($entries as $entry) {
+            $message = mb_strlen($entry['message']) > self::SHARE_MESSAGE_LENGTH
+                ? mb_substr($entry['message'], 0, self::SHARE_MESSAGE_LENGTH) . ' ...'
+                : $entry['message'];
+
+            $lines = ['[' . $entry['time'] . '] ' . $entry['level'] . ': ' . $message];
+            foreach (array_slice($entry['trace'], 0, self::SHARE_TRACE_LINES) as $traceLine) {
+                $lines[] = '    ' . $traceLine;
+            }
+
+            $hidden = count($entry['trace']) - self::SHARE_TRACE_LINES;
+            if ($hidden > 0) {
+                $lines[] = '    ... ' . $hidden . ' more trace lines';
+            }
+
+            $blocks[] = implode("\n", $lines);
+        }
+
+        return self::maskSecrets(implode("\n\n", $blocks)) . "\n";
+    }
+
+    /**
+     * Replaces values of passwords, tokens, API keys and Authorization headers with "***".
+     */
+    public static function maskSecrets(string $text): string
+    {
+        $key = '[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|authorization|private[_-]?key|cookie)[\w-]*';
+
+        return preg_replace([
+            // "key":"value" also inside escaped JSON (\"key\":\"value\")
+            '/(\\\\?"' . $key . '\\\\?"\s*:\s*\\\\?")(?:\\\\.|[^"\\\\])*(\\\\?")/i',
+            // "key":123 / "key":true
+            '/(\\\\?"' . $key . '\\\\?"\s*:\s*)(?!\\\\?")[^\s,}\]]+/i',
+            // Authorization: Bearer xxx, Basic xxx
+            '/\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+\/]+=*/i',
+            // key=value, key: value
+            '/\b(' . $key . ')(\s*[=:]\s*)(?!\*\*\*)(?!\\\\?")[^\s,&;"\'}\]]+/i',
+        ], [
+            '$1***$2',
+            '$1***',
+            '$1 ***',
+            '$1$2***',
+        ], $text);
+    }
+
+    /**
+     * Last $bytes of a file, starting at a line boundary.
+     */
+    private static function readTail(string $path, int $bytes): string
+    {
+        clearstatcache(true, $path);
+        $size = File::size($path);
+        $offset = max(0, $size - $bytes);
+
+        $handle = fopen($path, 'r');
+        fseek($handle, $offset);
+        $content = stream_get_contents($handle);
+        fclose($handle);
+
+        if ($offset > 0 && ($newLine = strpos($content, "\n")) !== false) {
+            $content = substr($content, $newLine + 1);
+        }
+
+        return $content;
+    }
+
+    /**
+     * Splits Monolog line formatter output ("[time] channel.LEVEL: message {context}" + "#0 ..." trace lines) into entries.
+     */
+    private static function parseEntries(string $content): array
+    {
+        $entries = [];
+        $current = null;
+
+        foreach (preg_split('/\r?\n/', $content) as $line) {
+            if (preg_match('/^\[(\d{4}-\d{2}-\d{2}[T ][^\]]+)\] [^\s.]+\.([A-Z]+): (.*)$/', $line, $match)) {
+                if ($current !== null) {
+                    $entries[] = $current;
+                }
+                $current = ['time' => $match[1], 'level' => $match[2], 'message' => $match[3], 'trace' => []];
+
+                continue;
+            }
+
+            if ($current === null) {
+                continue;
+            }
+
+            if (preg_match('/^#\d+ /', $line)) {
+                $current['trace'][] = $line;
+            } elseif ($current['trace'] === [] && trim($line) !== '' && trim($line) !== '[stacktrace]') {
+                // Multi-line message before the trace
+                $current['message'] .= "\n" . $line;
+            }
+        }
+
+        if ($current !== null) {
+            $entries[] = $current;
+        }
+
+        return $entries;
     }
 
     public static function delete(string $filename): bool
