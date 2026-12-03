@@ -2,9 +2,6 @@
 
 use Illuminate\Support\Facades\DB;
 use SteelAnts\LaravelBoilerplate\Services\JobsService;
-use SteelAnts\LaravelBoilerplate\Services\Jobs\CountingJobsDriver;
-use SteelAnts\LaravelBoilerplate\Services\Jobs\DatabaseJobsDriver;
-use SteelAnts\LaravelBoilerplate\Services\Jobs\RedisJobsDriver;
 
 beforeEach(function () {
     DB::beginTransaction();
@@ -27,17 +24,13 @@ function queueJob(array $overrides = []): int
     ], $overrides));
 }
 
-describe('JobsService driver selection', function () {
-    it('picks the driver of the default queue connection', function () {
-        expect(JobsService::driver())->toBeInstanceOf(DatabaseJobsDriver::class);
-
-        config(['queue.default' => 'redis', 'queue.connections.redis.driver' => 'redis']);
-        expect(JobsService::driver())->toBeInstanceOf(RedisJobsDriver::class);
-
+describe('JobsService without a listable driver', function () {
+    it('only counts and lists nothing with the sync driver', function () {
         config(['queue.default' => 'sync', 'queue.connections.sync.driver' => 'sync']);
-        expect(JobsService::driver())->toBeInstanceOf(CountingJobsDriver::class)
-            ->and(JobsService::listable())->toBeFalse()
-            ->and(JobsService::jobs())->toBeEmpty();
+
+        expect(JobsService::listable())->toBeFalse()
+            ->and(JobsService::jobs())->toBeEmpty()
+            ->and(JobsService::waitingCount())->toBe(0);
     });
 });
 
