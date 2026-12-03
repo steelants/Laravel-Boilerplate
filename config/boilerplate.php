@@ -45,4 +45,21 @@ return [
             'SteelAnts\\LaravelBoilerplate\\Dashboard\\Jobs\\',
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Features
+    |--------------------------------------------------------------------------
+    |
+    | Optional package features that can be turned off or tuned per project.
+    |
+    */
+
+    'features' => [
+        // Temporary signed link to the latest logs on the Logs page (routes system.log.share and log.shared)
+        'log_share' => [
+            'enabled' => (bool) env('BOILERPLATE_LOG_SHARE', false),
+            'minutes' => (int) env('BOILERPLATE_LOG_SHARE_MINUTES', 15),
+        ],
+    ],
 ];

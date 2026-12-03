@@ -180,6 +180,46 @@ class LogService
         ];
     }
 
+    /**
+     * End of the newest log file (skipping files starting with "debug") as plain text for the shared link
+     * (log.shared), secrets masked. Reads only the last 512 kB.
+     */
+    public static function sharedText(int $lines = 300): string
+    {
+        $path = collect(self::files())->first(fn (string $file) => !str_starts_with(basename($file), 'debug'));
+        if ($path === null) {
+            return __('No log entries.') . "\n";
+        }
+
+        $tail = self::read($path, max(0, File::size($path) - 512 * 1024))['lines'];
+
+        return self::maskSecrets(implode("\n", array_slice($tail, -$lines))) . "\n";
+    }
+
+    /**
+     * Replaces values of passwords, tokens, API keys, cookies and Authorization headers with "***".
+     * Handles key=value, key: value, "key":"value" (also escaped JSON), 'key' => 'value' and [key] => value.
+     */
+    public static function maskSecrets(string $text): string
+    {
+        return preg_replace(
+            '/
+            (                                                   # 1: key, separator and opening quote
+                (?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie)\w*
+                \\\\?["\'\]]?\s*(?:=>|[:=])\s*
+                (\\\\?["\'])?                                   # 2: opening quote of the value
+            )
+            (?(2)
+                (?:\\\\(?!["\'])|[^"\'\\\\])*                   # quoted: up to the closing quote, spaces included
+            |
+                (?:(?:Bearer|Basic)\s+)?[^\s"\'\\\\,&;}\]]+     # unquoted: one token, "Bearer xxx" as a whole
+            )
+            /ix',
+            '$1***',
+            $text,
+        );
+    }
+
     public static function delete(string $filename): bool
     {
         $path = self::path($filename);

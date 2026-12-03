@@ -56,14 +56,41 @@ describe('settings() helper', function () {
 
     it('ignores rows scoped to a specific settable owner', function () {
         $user = UserFixture::create(['name' => 'Joe']);
-        Setting::create([
-            'settable_type' => $user::class,
-            'settable_id'   => $user->id,
-            'index'         => 'profile.theme',
-            'value'         => 'dark',
-            'type'          => 'string',
+        // Through the relation like the application; settable_* are not fillable, Setting::create() would drop them
+        $user->settings()->create([
+            'index' => 'profile.theme',
+            'value' => 'dark',
+            'type'  => 'string',
         ]);
 
         expect(settings('profile.theme'))->toBeNull();
+    });
+});
+
+describe('Setting::settingable relation', function () {
+    it('returns the owner of the setting', function () {
+        $user = UserFixture::create(['name' => 'Joe']);
+        $setting = $user->settings()->create(['index' => 'profile.theme', 'value' => 'dark', 'type' => 'string']);
+
+        $owner = Setting::find($setting->id)->settingable;
+
+        expect($owner)->toBeInstanceOf(UserFixture::class)
+            ->and($owner->id)->toBe($user->id);
+    });
+
+    it('eager loads the owner', function () {
+        $user = UserFixture::create(['name' => 'Joe']);
+        $user->settings()->create(['index' => 'profile.theme', 'value' => 'dark', 'type' => 'string']);
+
+        $setting = Setting::with('settingable')->where('index', 'profile.theme')->first();
+
+        expect($setting->relationLoaded('settingable'))->toBeTrue()
+            ->and($setting->settingable->id)->toBe($user->id);
+    });
+
+    it('is null for a global setting', function () {
+        $setting = Setting::create(['index' => 'app.name', 'value' => 'My App', 'type' => 'string']);
+
+        expect(Setting::find($setting->id)->settingable)->toBeNull();
     });
 });

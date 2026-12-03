@@ -2,7 +2,19 @@
     <div class="container-xl">
         <div class="page-header">
             <h1 class="hide-mobile">{{ __('Logs')}}</h1>
-            <x-boilerplate::form-button :action="route('system.log.clear')" :confirm="__('Do you really want to clear all logs?')" :label="__('Clear logs')" />
+            <div class="d-flex align-items-center gap-2">
+                @if (config('boilerplate.features.log_share.enabled') && Route::has('system.log.share'))
+                    <button type="button" class="btn btn-secondary" id="log-share-button" data-url="{{ route('system.log.share') }}">
+                        <i class="fa-solid fa-share-nodes me-2"></i><span>{{ __('Share link (:minutes min)', ['minutes' => config('boilerplate.features.log_share.minutes')]) }}</span>
+                    </button>
+                @endif
+                <x-boilerplate::form-button :action="route('system.log.clear')" :confirm="__('Do you really want to clear all logs?')" :label="__('Clear logs')" />
+            </div>
+        </div>
+
+        <div class="input-group mb-4 d-none" id="log-share-result">
+            <input type="text" class="form-control" id="log-share-url" readonly>
+            <button type="button" class="btn btn-outline-secondary" id="log-share-copy">{{ __('Copy') }}</button>
         </div>
 
         <div class="row g-3 mb-4">
@@ -49,4 +61,40 @@
             </table>
         </div>
     </div>
+
+    @push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const button = document.getElementById('log-share-button');
+            if (!button) {
+                return;
+            }
+
+            const input = document.getElementById('log-share-url');
+
+            button.addEventListener('click', async function () {
+                const response = await fetch(button.dataset.url, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                });
+
+                if (!response.ok) {
+                    alert(@js(__('Link could not be created.')));
+                    return;
+                }
+
+                input.value = (await response.json()).url;
+                document.getElementById('log-share-result').classList.remove('d-none');
+                input.select();
+            });
+
+            document.getElementById('log-share-copy').addEventListener('click', function () {
+                navigator.clipboard.writeText(input.value);
+            });
+        });
+    </script>
+    @endpush
 </x-dynamic-component>

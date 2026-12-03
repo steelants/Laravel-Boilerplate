@@ -4,6 +4,7 @@ namespace App\Http\Controllers\System;
 
 use App\Http\Controllers\BaseController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 use SteelAnts\LaravelBoilerplate\Services\LogService;
 
 class LogController extends BaseController
@@ -54,6 +55,19 @@ class LogController extends BaseController
         }
 
         return redirect()->route('system.log.index');
+    }
+
+    /**
+     * Signed link to the latest logs, readable without login for boilerplate.features.log_share.minutes.
+     * The URL is only returned, never logged or stored.
+     */
+    public function share()
+    {
+        abort_unless(config('boilerplate.features.log_share.enabled'), 404);
+
+        return response()->json([
+            'url' => URL::temporarySignedRoute('log.shared', now()->addMinutes(config('boilerplate.features.log_share.minutes'))),
+        ]);
     }
 
     public function clear()

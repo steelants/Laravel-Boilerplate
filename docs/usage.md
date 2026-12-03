@@ -31,6 +31,29 @@ System administrators are defined by user ID in the configuration:
 APP_SYSTEM_ADMINS=1,2
 ```
 
+### Shared log link
+
+For troubleshooting, a system admin can send someone the latest log entries without giving them an
+account. The feature is off by default, turn it on in `.env`:
+
+```env
+BOILERPLATE_LOG_SHARE=true
+# link validity in minutes
+BOILERPLATE_LOG_SHARE_MINUTES=15
+```
+
+The **Share link** button on the Logs page (`system.log.share`) then creates a signed URL to the
+`log.shared` route:
+
+- valid for 15 minutes by default, no login or session, max 30 requests per minute,
+- plain text with the last 300 lines of the newest log file (files starting with `debug` are skipped),
+- passwords, tokens, API keys, secrets, cookies and `Authorization` values are replaced with `***`,
+- a changed, unsigned or expired URL returns 403.
+
+The URL is only returned to the browser, it is never logged or stored. Anyone with the URL can read the
+logs until it expires, so share it only with the person who needs it. While the feature is off, the
+button is hidden and both routes return 404.
+
 
 ## Navigation
 
