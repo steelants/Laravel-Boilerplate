@@ -127,17 +127,19 @@ class JobsService
     public static function driver(): JobsDriver
     {
         $name = config('queue.default');
-        $queues = self::queues($name);
 
         return match (config("queue.connections.$name.driver")) {
             'database' => new DatabaseJobsDriver(),
-            'redis'    => new RedisJobsDriver(config("queue.connections.$name.connection", 'default'), $queues),
-            default    => new CountingJobsDriver($queues),
+            'redis'    => new RedisJobsDriver(config("queue.connections.$name.connection", 'default')),
+            default    => new CountingJobsDriver(self::configuredQueues($name)),
         };
     }
 
-    /** Queues the app uses: the default one of the connection plus `boilerplate.jobs.queues`. */
-    private static function queues(string $connection): array
+    /**
+     * Only for a backend that cannot list its queues (sqs, beanstalkd ...): the default queue of the
+     * connection plus `boilerplate.jobs.queues`. `database` and `redis` find their queues themselves.
+     */
+    private static function configuredQueues(string $connection): array
     {
         return array_values(array_unique(array_merge(
             [config("queue.connections.$connection.queue", 'default')],

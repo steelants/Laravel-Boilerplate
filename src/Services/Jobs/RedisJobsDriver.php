@@ -10,17 +10,18 @@ use Illuminate\Support\Facades\Redis;
  * Queue driver `redis`. Laravel keeps a queue in three keys: `queues:{name}` (list, waiting),
  * `queues:{name}:delayed` (sorted set by the time the job is available) and
  * `queues:{name}:reserved` (sorted set of the jobs a worker runs). The id of a job is its uuid.
+ * Every queue found under `queues:*` is read, none is configured.
  */
 class RedisJobsDriver implements JobsDriver
 {
-    public function __construct(private string $connection, private array $queues)
+    public function __construct(private string $connection)
     {
     }
 
     public function jobs(): Collection
     {
         $jobs = collect();
-        foreach ($this->queues as $queue) {
+        foreach ($this->queues() as $queue) {
             foreach ($this->raw($queue) as $item) {
                 $jobs->push($item['job']);
             }
@@ -32,7 +33,7 @@ class RedisJobsDriver implements JobsDriver
     public function counts(): array
     {
         $counts = ['waiting' => 0, 'delayed' => 0, 'processing' => 0];
-        foreach ($this->queues as $queue) {
+        foreach ($this->queues() as $queue) {
             $key = $this->key($queue);
             $counts['waiting'] += (int) $this->redis()->llen($key);
             $counts['delayed'] += (int) $this->redis()->zcard($key . ':delayed');
@@ -44,7 +45,7 @@ class RedisJobsDriver implements JobsDriver
 
     public function find(string $id): ?array
     {
-        foreach ($this->queues as $queue) {
+        foreach ($this->queues() as $queue) {
             foreach ($this->raw($queue) as $item) {
                 if ($item['job']['id'] === $id) {
                     return $item['job'];
@@ -57,7 +58,7 @@ class RedisJobsDriver implements JobsDriver
 
     public function delete(string $id): void
     {
-        foreach ($this->queues as $queue) {
+        foreach ($this->queues() as $queue) {
             foreach ($this->raw($queue) as $item) {
                 if ($item['job']['id'] !== $id) {
                     continue;
@@ -75,7 +76,7 @@ class RedisJobsDriver implements JobsDriver
 
     public function clear(): void
     {
-        foreach ($this->queues as $queue) {
+        foreach ($this->queues() as $queue) {
             $key = $this->key($queue);
             $this->redis()->del([$key, $key . ':delayed']);
         }
@@ -125,6 +126,20 @@ class RedisJobsDriver implements JobsDriver
                 'payload'      => $payload,
             ],
         ];
+    }
+
+    /** Names of all queues that have a key in Redis (a queue is its list, `:delayed`, `:reserved` or `:notify`). */
+    private function queues(): array
+    {
+        $names = [];
+        foreach ((array) $this->redis()->keys('queues:*') as $key) {
+            // phpredis returns the keys with the connection prefix, predis without it.
+            if (preg_match('/queues:(.+?)(?::(?:delayed|reserved|notify))?$/', (string) $key, $match)) {
+                $names[$match[1]] = true;
+            }
+        }
+
+        return array_keys($names);
     }
 
     private function key(string $queue): string
