@@ -198,11 +198,23 @@ class LogService
 
     /**
      * Replaces values of passwords, tokens, API keys, cookies and Authorization headers with "***".
+     * Handles key=value, key: value, "key":"value" (also escaped JSON), 'key' => 'value' and [key] => value.
      */
     public static function maskSecrets(string $text): string
     {
         return preg_replace(
-            '/((?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie)\w*\\\\?["\']?\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?\\\\?["\']?)[^\s"\'\\\\,&;}\]]+/i',
+            '/
+            (                                                   # 1: key, separator and opening quote
+                (?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie)\w*
+                \\\\?["\'\]]?\s*(?:=>|[:=])\s*
+                (\\\\?["\'])?                                   # 2: opening quote of the value
+            )
+            (?(2)
+                (?:\\\\(?!["\'])|[^"\'\\\\])*                   # quoted: up to the closing quote, spaces included
+            |
+                (?:(?:Bearer|Basic)\s+)?[^\s"\'\\\\,&;}\]]+     # unquoted: one token, "Bearer xxx" as a whole
+            )
+            /ix',
             '$1***',
             $text,
         );

@@ -97,18 +97,25 @@ describe('LogService::sharedText', function () {
     it('masks secrets in the message and trace', function () {
         writeLog(logEntry(
             '2026-12-03 10:00:00',
-            'Login {"password":"hunter2","api_key":"ak-123","user":"john","nested":"{\"token\":\"tk-9\"}"} Authorization: Bearer abc.def.ghi client_secret=cs-777',
-        ) . "#0 /app/Http.php(1): call('password=pw-555')\n");
+            'Login {"password":"hunter 2 x","api_key":"ak-123","user":"john","nested":"{\"token\":\"tk 9\"}"} Authorization: Bearer abc.def.ghi client_secret=cs-777',
+        ) . "#0 /app/Http.php(1): call('password=pw-555')\n"
+          . "array ('Authorization' => 'Bearer arr.tok', 'name' => 'Joe')\n"
+          . "Array ( [password] => pr-pass [email] => joe@example.com )\n");
 
         $text = LogService::sharedText();
 
         expect($text)->not->toContain('hunter')
+            ->not->toContain(' 2 x')
             ->not->toContain('ak-123')
-            ->not->toContain('tk-9')
+            ->not->toContain('tk 9')
             ->not->toContain('abc.def.ghi')
             ->not->toContain('cs-777')
             ->not->toContain('pw-555')
-            ->toContain('"user":"john"');
+            ->not->toContain('arr.tok')
+            ->not->toContain('pr-pass')
+            ->toContain('"user":"john"')
+            ->toContain("'name' => 'Joe'")
+            ->toContain('[email] => joe@example.com');
     });
 
     it('says there are no entries for an empty log', function () {
