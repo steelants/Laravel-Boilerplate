@@ -56,12 +56,11 @@ describe('settings() helper', function () {
 
     it('ignores rows scoped to a specific settable owner', function () {
         $user = UserFixture::create(['name' => 'Joe']);
-        Setting::create([
-            'settable_type' => $user::class,
-            'settable_id'   => $user->id,
-            'index'         => 'profile.theme',
-            'value'         => 'dark',
-            'type'          => 'string',
+        // Through the relation like the application; settable_* are not fillable, Setting::create() would drop them
+        $user->settings()->create([
+            'index' => 'profile.theme',
+            'value' => 'dark',
+            'type'  => 'string',
         ]);
 
         expect(settings('profile.theme'))->toBeNull();

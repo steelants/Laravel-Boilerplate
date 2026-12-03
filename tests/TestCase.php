@@ -3,6 +3,7 @@
 namespace SteelAnts\LaravelBoilerplate\Tests;
 
 use Illuminate\Support\Facades\Storage;
+use Livewire\LivewireServiceProvider;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use SteelAnts\LaravelBoilerplate\BoilerplateServiceProvider;
 
@@ -38,6 +39,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function getEnvironmentSetUp($app): void
     {
+        $app['config']->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
         $app['config']->set('database.default', 'testing');
         $app['config']->set('database.connections.testing', [
             'driver'   => 'sqlite',
@@ -48,6 +50,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function getPackageProviders($app): array
     {
-        return [BoilerplateServiceProvider::class];
+        // Testbench does not use package discovery, Livewire components (actions menu, modal) need its provider.
+        return [LivewireServiceProvider::class, BoilerplateServiceProvider::class];
     }
 }
