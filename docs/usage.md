@@ -38,7 +38,7 @@ account. The **Share link** button on the Logs page (`system.log.share`) creates
 `log.shared` route:
 
 - valid for 15 minutes by default, no login or session, max 30 requests per minute,
-- plain text with the latest 150 entries over all log files, newest first, at most 10 trace lines each,
+- plain text with the last 300 lines of the newest log file,
 - passwords, tokens, API keys, secrets, cookies and `Authorization` values are replaced with `***`,
 - a changed, unsigned or expired URL returns 403.
 

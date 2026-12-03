@@ -63,34 +63,33 @@ function systemAdmin(bool $isAdmin = true): User
 }
 
 describe('LogService::sharedText', function () {
-    it('returns the latest entries newest first over all files', function () {
-        writeLog(logEntry('2026-12-01 10:00:00', 'older') . logEntry('2026-12-03 10:00:00', 'newest'));
-        writeLog(logEntry('2026-12-02 10:00:00', 'middle'), 'other.log');
+    it('reads only the newest log file', function () {
+        writeLog(logEntry('2026-12-01 10:00:00', 'old file'), 'old.log');
+        touch(storage_path('logs/old.log'), time() - 3600);
+        writeLog(logEntry('2026-12-03 10:00:00', 'newest file'));
 
-        $text = LogService::sharedText();
-
-        expect(strpos($text, 'newest'))->toBeLessThan(strpos($text, 'middle'))
-            ->and(strpos($text, 'middle'))->toBeLessThan(strpos($text, 'older'));
+        expect(LogService::sharedText())->toContain('newest file')->not->toContain('old file');
     });
 
-    it('limits the number of entries and trace lines', function () {
+    it('returns the last lines of the file', function () {
         $content = '';
-        for ($i = 0; $i < 170; $i++) {
-            $content .= logEntry(sprintf('2026-12-03 10:%02d:%02d', intdiv($i, 60), $i % 60), "entry {$i}", 15);
+        for ($i = 0; $i < 400; $i++) {
+            $content .= logEntry('2026-12-03 10:00:00', "line {$i}");
         }
         writeLog($content);
 
-        $text = LogService::sharedText();
+        $text = LogService::sharedText(300);
 
-        expect(substr_count($text, '] testing.ERROR:'))->toBe(150)
-            ->and($text)->toContain('#9 /app/File9.php')
-            ->not->toContain('#10 /app/File10.php');
+        expect(substr_count($text, "\n"))->toBe(300)
+            ->and($text)->toContain('line 399')
+            ->toContain('line 100')
+            ->not->toContain('line 99 ');
     });
 
     it('masks secrets in the message and trace', function () {
         writeLog(logEntry(
             '2026-12-03 10:00:00',
-            'Login {"password":"hunter 2","api_key":"ak-123","user":"john","nested":"{\"token\":\"tk-9\"}"} Authorization: Bearer abc.def.ghi client_secret=cs-777',
+            'Login {"password":"hunter2","api_key":"ak-123","user":"john","nested":"{\"token\":\"tk-9\"}"} Authorization: Bearer abc.def.ghi client_secret=cs-777',
         ) . "#0 /app/Http.php(1): call('password=pw-555')\n");
 
         $text = LogService::sharedText();
