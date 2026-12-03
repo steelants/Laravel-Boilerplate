@@ -181,12 +181,12 @@ class LogService
     }
 
     /**
-     * End of the newest log file (without the separate debug log) as plain text for the shared link
+     * End of the newest log file (skipping files starting with "debug") as plain text for the shared link
      * (log.shared), secrets masked. Reads only the last 512 kB.
      */
     public static function sharedText(int $lines = 300): string
     {
-        $path = collect(self::files())->first(fn (string $file) => !str_contains(basename($file), 'debug'));
+        $path = collect(self::files())->first(fn (string $file) => !str_starts_with(basename($file), 'debug'));
         if ($path === null) {
             return __('No log entries.') . "\n";
         }
