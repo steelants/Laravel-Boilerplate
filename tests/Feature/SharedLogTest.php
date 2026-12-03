@@ -136,7 +136,7 @@ describe('shared log route', function () {
     });
 
     it('returns 404 when the feature is disabled', function () {
-        config()->set('boilerplate.log_share.enabled', false);
+        config()->set('boilerplate.features.log_share.enabled', false);
 
         $this->get(URL::temporarySignedRoute('log.shared', now()->addMinutes(15)))->assertNotFound();
     });
@@ -149,7 +149,7 @@ describe('generating the shared link', function () {
     });
 
     it('returns a signed link valid for the configured time', function () {
-        config()->set('boilerplate.log_share.minutes', 5);
+        config()->set('boilerplate.features.log_share.minutes', 5);
         writeLog(logEntry('2026-12-03 10:00:00', 'shared error'));
 
         $url = $this->actingAs(systemAdmin())->postJson('/system/log/share')->assertOk()->json('url');
@@ -162,7 +162,7 @@ describe('generating the shared link', function () {
     });
 
     it('returns 404 when the feature is disabled', function () {
-        config()->set('boilerplate.log_share.enabled', false);
+        config()->set('boilerplate.features.log_share.enabled', false);
 
         $this->actingAs(systemAdmin())->postJson('/system/log/share')->assertNotFound();
     });

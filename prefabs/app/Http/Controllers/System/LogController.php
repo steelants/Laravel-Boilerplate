@@ -58,15 +58,15 @@ class LogController extends BaseController
     }
 
     /**
-     * Signed link to the latest logs, readable without login for boilerplate.log_share.minutes.
+     * Signed link to the latest logs, readable without login for boilerplate.features.log_share.minutes.
      * The URL is only returned, never logged or stored.
      */
     public function share()
     {
-        abort_unless(config('boilerplate.log_share.enabled'), 404);
+        abort_unless(config('boilerplate.features.log_share.enabled'), 404);
 
         return response()->json([
-            'url' => URL::temporarySignedRoute('log.shared', now()->addMinutes(config('boilerplate.log_share.minutes'))),
+            'url' => URL::temporarySignedRoute('log.shared', now()->addMinutes(config('boilerplate.features.log_share.minutes'))),
         ]);
     }
 

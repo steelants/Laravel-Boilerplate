@@ -14,7 +14,7 @@ class SharedLogController extends Controller
 {
     public function __invoke(): Response
     {
-        abort_unless(config('boilerplate.log_share.enabled'), 404);
+        abort_unless(config('boilerplate.features.log_share.enabled'), 404);
 
         return response(LogService::sharedText(), 200, [
             'Content-Type'  => 'text/plain; charset=UTF-8',
