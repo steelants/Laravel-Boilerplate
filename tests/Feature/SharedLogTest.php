@@ -63,28 +63,28 @@ function systemAdmin(bool $isAdmin = true): User
 }
 
 describe('LogService::sharedText', function () {
-    it('returns the latest entries newest first over all files', function () {
+    it('returns the end of the newest log and skips the debug log', function () {
         writeLog(logEntry('2026-12-01 10:00:00', 'older') . logEntry('2026-12-03 10:00:00', 'newest'));
-        writeLog(logEntry('2026-12-02 10:00:00', 'middle'), 'other.log');
+        writeLog(logEntry('2026-12-03 11:00:00', 'debug noise'), 'debug-2026-12-03.log');
+        touch(storage_path('logs/debug-2026-12-03.log'), time() + 60);
 
         $text = LogService::sharedText();
 
-        expect(strpos($text, 'newest'))->toBeLessThan(strpos($text, 'middle'))
-            ->and(strpos($text, 'middle'))->toBeLessThan(strpos($text, 'older'));
+        expect($text)->toContain('older')->toContain('newest')->not->toContain('debug noise');
     });
 
-    it('limits the number of entries and trace lines', function () {
+    it('limits the number of lines', function () {
         $content = '';
-        for ($i = 0; $i < 170; $i++) {
-            $content .= logEntry(sprintf('2026-12-03 10:%02d:%02d', intdiv($i, 60), $i % 60), "entry {$i}", 15);
+        for ($i = 0; $i < 400; $i++) {
+            $content .= logEntry('2026-12-03 10:00:00', "entry {$i}");
         }
         writeLog($content);
 
         $text = LogService::sharedText();
 
-        expect(substr_count($text, '] testing.ERROR:'))->toBe(150)
-            ->and($text)->toContain('#9 /app/File9.php')
-            ->not->toContain('#10 /app/File10.php');
+        expect(substr_count($text, '] testing.ERROR:'))->toBe(300)
+            ->and($text)->toContain('entry 399')
+            ->not->toContain('entry 99 ');
     });
 
     it('masks secrets in the message and trace', function () {

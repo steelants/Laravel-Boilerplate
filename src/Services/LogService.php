@@ -181,31 +181,19 @@ class LogService
     }
 
     /**
-     * Latest entries of all log files as plain text for the shared link (log.shared):
-     * newest first, shortened trace, secrets masked. Reads only the last 2 MB of each file.
+     * End of the newest log file (without the separate debug log) as plain text for the shared link
+     * (log.shared), secrets masked. Reads only the last 512 kB.
      */
-    public static function sharedText(int $limit = 150, int $traceLines = 10): string
+    public static function sharedText(int $lines = 300): string
     {
-        $entries = [];
-        foreach (self::files() as $path) {
-            $fileEntries = [];
-            foreach (self::read($path, max(0, filesize($path) - 2 * 1024 * 1024))['lines'] as $line) {
-                if (preg_match('/^\[([^\]]+)\] \S+\.[A-Z]+: /', $line, $match)) {
-                    $fileEntries[] = ['time' => $match[1], 'text' => mb_strimwidth($line, 0, 2000, ' ...'), 'trace' => 0];
-                } elseif (($last = array_key_last($fileEntries)) !== null && str_starts_with($line, '#') && $fileEntries[$last]['trace']++ < $traceLines) {
-                    $fileEntries[$last]['text'] .= "\n    " . $line;
-                }
-            }
-            array_push($entries, ...$fileEntries);
-        }
-
-        if ($entries === []) {
+        $path = collect(self::files())->first(fn (string $file) => !str_contains(basename($file), 'debug'));
+        if ($path === null) {
             return __('No log entries.') . "\n";
         }
 
-        usort($entries, fn (array $a, array $b) => strcmp($b['time'], $a['time']));
+        $tail = self::read($path, max(0, File::size($path) - 512 * 1024))['lines'];
 
-        return self::maskSecrets(implode("\n\n", array_column(array_slice($entries, 0, $limit), 'text'))) . "\n";
+        return self::maskSecrets(implode("\n", array_slice($tail, -$lines))) . "\n";
     }
 
     /**
@@ -213,13 +201,11 @@ class LogService
      */
     public static function maskSecrets(string $text): string
     {
-        $key = '[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|authorization|cookie)[\w-]*';
-
-        return preg_replace([
-            '/\b(Bearer|Basic)\s+[\w\-.~+\/]+=*/i',                         // Bearer xxx
-            '/(\\\\?"' . $key . '\\\\?"\s*:\s*\\\\?")(?:\\\\.|[^"\\\\])*/i', // "key":"value", also escaped JSON
-            '/\b(' . $key . '\s*[=:]\s*)(?!\*\*\*)[^\s"\'\\\\,&;}\]]+/i',    // key=value, key: value, "key":123
-        ], ['$1 ***', '$1***', '$1***'], $text);
+        return preg_replace(
+            '/((?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie)\w*\\\\?["\']?\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?\\\\?["\']?)[^\s"\'\\\\,&;}\]]+/i',
+            '$1***',
+            $text,
+        );
     }
 
     public static function delete(string $filename): bool
