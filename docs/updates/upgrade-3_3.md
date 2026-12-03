@@ -15,9 +15,10 @@ client. Configure the trusted proxies there to log the client IP again.
 
 ### Shared log link
 
-The Logs page has a new **Share link** button that creates a signed URL with the latest log entries,
-readable without login for 15 minutes. It can be turned off or its validity changed in `.env`
-(`BOILERPLATE_LOG_SHARE`, `BOILERPLATE_LOG_SHARE_MINUTES`). See [Shared log link](../usage.md#shared-log-link).
+The Logs page can show a new **Share link** button that creates a signed URL with the latest log
+entries, readable without login for 15 minutes. It is off by default; turn it on with
+`BOILERPLATE_LOG_SHARE=true` and change the validity with `BOILERPLATE_LOG_SHARE_MINUTES`.
+See [Shared log link](../usage.md#shared-log-link).
 
 The routes, the `LogController::share()` action and the button are part of the published scaffolding.
 Run the installer to get them:

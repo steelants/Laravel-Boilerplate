@@ -18,6 +18,7 @@ require_once dirname(__DIR__, 2) . '/prefabs/app/Http/Middleware/IsSystemAdmin.p
 beforeEach(function () {
     config()->set('app.key', 'base64:' . base64_encode(str_repeat('a', 32)));
     config()->set('logging.channels', []);
+    config()->set('boilerplate.features.log_share.enabled', true);
 
     $this->storage = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'boilerplate-shared-log-' . uniqid();
     File::ensureDirectoryExists($this->storage . DIRECTORY_SEPARATOR . 'logs');
@@ -61,6 +62,12 @@ function systemAdmin(bool $isAdmin = true): User
 {
     return (new User())->forceFill(['id' => 1, 'is_system_admin' => $isAdmin]);
 }
+
+it('is disabled by default', function () {
+    $config = require dirname(__DIR__, 2) . '/config/boilerplate.php';
+
+    expect($config['features']['log_share']['enabled'])->toBeFalse();
+});
 
 describe('LogService::sharedText', function () {
     it('returns the end of the newest log and skips the debug log', function () {
