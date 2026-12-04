@@ -138,6 +138,12 @@ Namespaces scanned for dispatchable jobs on the job management page:
 ],
 ```
 
+The job management page uses `JobsService` and works with any queue driver: `database` and `redis`
+list every queue they find (waiting, delayed and processing jobs), other drivers (sqs, beanstalkd,
+sync ...) can only count the waiting jobs of the default queue of the connection. Further queues
+of such a driver are named in `boilerplate.jobs.queues` (`'queues' => ['emails']`). Failed jobs go through
+Laravel's failed job provider, whatever it stores them in.
+
 
 ## Next Steps
 

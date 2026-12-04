@@ -18,11 +18,20 @@
 		<div class="page-header mb-2 mt-4">
 			<h5>
 				{{ __("Waiting") }} <span class="badge text-bg-secondary">{{ $waiting_count }}</span>
-				<span class="badge text-bg-primary">{{ __('Processing') }} {{ $processing_count }}</span>
+				{{-- Only database and redis can tell which jobs a worker is running. --}}
+				@if ($listable)
+					<span class="badge text-bg-primary">{{ __('Processing') }} {{ $processing_count }}</span>
+				@endif
 			</h5>
-			<x-boilerplate::form-button :action="route('system.jobs.stop')" :confirm="__('Do you really want to stop all waiting jobs?')" :label="__('Stop jobs')" variant="warning" icon="fa-solid fa-stop" class="btn-sm" />
+			@if ($clearable)
+				<x-boilerplate::form-button :action="route('system.jobs.stop')" :confirm="__('Do you really want to stop all waiting jobs?')" :label="__('Stop jobs')" variant="warning" icon="fa-solid fa-stop" class="btn-sm" />
+			@endif
 		</div>
-        @livewire('job.data-table', [], key('waiting-jobs'))
+        @if ($listable)
+            @livewire('job.data-table', [], key('waiting-jobs'))
+        @else
+            <p class="text-muted">{{ __('The queue driver can only count the waiting jobs, it cannot list them.') }}</p>
+        @endif
 
 		<div class="page-header mb-2 mt-4">
 			<h5>{{ __("Failed") }} <span class="badge text-bg-secondary">{{ $failed_count }}</span></h5>
@@ -30,7 +39,7 @@
 		</div>
         {{-- Both tables are the same component and DataTableComponent::queryString() has no
              per-instance prefix, so the second one would pick up the first one's sortBy from
-             the URL - e.g. "status", which failed_jobs has no column for. --}}
+             the URL - e.g. "status", which the failed jobs have no column for. --}}
         @livewire('job.data-table', ['failed' => true, 'useUrl' => false], key('failed-jobs'))
 	</div>
 </x-dynamic-component>
