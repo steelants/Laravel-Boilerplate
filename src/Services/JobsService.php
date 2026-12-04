@@ -30,6 +30,12 @@ class JobsService
         return in_array(self::driver(), ['database', 'redis'], true);
     }
 
+    /** False when the queue driver cannot remove its waiting jobs (sync, beanstalkd ...). */
+    public static function clearable(): bool
+    {
+        return self::listable() || method_exists(Queue::connection(), 'clear');
+    }
+
     /** @return array{waiting: int, delayed: int, processing: int} */
     public static function counts(): array
     {
@@ -96,7 +102,7 @@ class JobsService
         match (self::driver()) {
             'database' => DB::table('jobs')->whereNull('reserved_at')->delete(),
             'redis'    => collect(self::queues())->each(fn ($queue) => self::redis()->del(["queues:$queue", "queues:$queue:delayed"])),
-            default    => collect(self::queues())->each(fn ($queue) => method_exists(Queue::connection(), 'clear') && Queue::connection()->clear($queue)),
+            default    => collect(self::queues())->each(fn ($queue) => self::clearable() && Queue::connection()->clear($queue)),
         };
     }
 

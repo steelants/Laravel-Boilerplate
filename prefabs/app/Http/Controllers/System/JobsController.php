@@ -16,6 +16,7 @@ class JobsController extends BaseController
             'processing_count' => JobsService::processingCount(),
             'failed_count'     => JobsService::failedCount(),
             'listable'         => JobsService::listable(),
+            'clearable'        => JobsService::clearable(),
             'jobs_classes'     => JobHelper::getAllManuallyRunnableJobs(),
         ]);
     }

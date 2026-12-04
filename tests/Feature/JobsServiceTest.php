@@ -12,7 +12,7 @@ afterEach(function () {
     DB::rollBack();
 });
 
-function queueJob(array $overrides = []): int
+function serviceQueueJob(array $overrides = []): int
 {
     return DB::table('jobs')->insertGetId(array_merge([
         'queue'        => 'default',
@@ -29,16 +29,22 @@ describe('JobsService without a listable driver', function () {
         config(['queue.default' => 'sync', 'queue.connections.sync.driver' => 'sync']);
 
         expect(JobsService::listable())->toBeFalse()
+            ->and(JobsService::clearable())->toBeFalse()
             ->and(JobsService::jobs())->toBeEmpty()
             ->and(JobsService::waitingCount())->toBe(0);
     });
 });
 
 describe('JobsService with the database driver', function () {
+    it('can list and clear the queue', function () {
+        expect(JobsService::listable())->toBeTrue()
+            ->and(JobsService::clearable())->toBeTrue();
+    });
+
     it('counts waiting, delayed and processing jobs', function () {
-        queueJob();
-        queueJob(['available_at' => now()->addHour()->getTimestamp()]);
-        queueJob(['reserved_at' => now()->getTimestamp()]);
+        serviceQueueJob();
+        serviceQueueJob(['available_at' => now()->addHour()->getTimestamp()]);
+        serviceQueueJob(['reserved_at' => now()->getTimestamp()]);
 
         expect(JobsService::counts())->toBe(['waiting' => 1, 'delayed' => 1, 'processing' => 1])
             ->and(JobsService::waitingCount())->toBe(2)
@@ -46,8 +52,8 @@ describe('JobsService with the database driver', function () {
     });
 
     it('lists jobs with a status, finds and deletes one', function () {
-        $id = queueJob();
-        queueJob(['reserved_at' => now()->getTimestamp()]);
+        $id = serviceQueueJob();
+        serviceQueueJob(['reserved_at' => now()->getTimestamp()]);
 
         $jobs = JobsService::jobs();
         expect($jobs)->toHaveCount(2)
@@ -59,8 +65,8 @@ describe('JobsService with the database driver', function () {
     });
 
     it('clear removes waiting jobs and keeps the ones a worker runs', function () {
-        queueJob();
-        queueJob(['reserved_at' => now()->getTimestamp()]);
+        serviceQueueJob();
+        serviceQueueJob(['reserved_at' => now()->getTimestamp()]);
 
         JobsService::clear();
 

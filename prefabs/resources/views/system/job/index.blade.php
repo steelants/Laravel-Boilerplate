@@ -18,9 +18,14 @@
 		<div class="page-header mb-2 mt-4">
 			<h5>
 				{{ __("Waiting") }} <span class="badge text-bg-secondary">{{ $waiting_count }}</span>
-				<span class="badge text-bg-primary">{{ __('Processing') }} {{ $processing_count }}</span>
+				{{-- Only database and redis can tell which jobs a worker is running. --}}
+				@if ($listable)
+					<span class="badge text-bg-primary">{{ __('Processing') }} {{ $processing_count }}</span>
+				@endif
 			</h5>
-			<x-boilerplate::form-button :action="route('system.jobs.stop')" :confirm="__('Do you really want to stop all waiting jobs?')" :label="__('Stop jobs')" variant="warning" icon="fa-solid fa-stop" class="btn-sm" />
+			@if ($clearable)
+				<x-boilerplate::form-button :action="route('system.jobs.stop')" :confirm="__('Do you really want to stop all waiting jobs?')" :label="__('Stop jobs')" variant="warning" icon="fa-solid fa-stop" class="btn-sm" />
+			@endif
 		</div>
         @if ($listable)
             @livewire('job.data-table', [], key('waiting-jobs'))

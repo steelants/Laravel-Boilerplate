@@ -46,6 +46,8 @@ abstract class TestCase extends BaseTestCase
             'database' => ':memory:',
             'prefix'   => '',
         ]);
+        // The failed job provider names its own connection (DB_CONNECTION, sqlite file by default).
+        $app['config']->set('queue.failed.database', 'testing');
     }
 
     protected function getPackageProviders($app): array
