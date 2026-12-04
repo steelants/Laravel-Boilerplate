@@ -24,6 +24,8 @@ class Setting extends Model
 
     public function settingable(): MorphTo
     {
-        return $this->morphTo();
+        // Without explicit columns morphTo() would derive settingable_type/settingable_id from the method name,
+        // the table has settable_type/settable_id (HasSettings::settings() uses the "settable" morph).
+        return $this->morphTo(__FUNCTION__, 'settable_type', 'settable_id');
     }
 }
