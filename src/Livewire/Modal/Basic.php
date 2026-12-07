@@ -82,9 +82,26 @@ class Basic extends Component
         }
 
         foreach ((array) $livewireComponents as $component) {
-            if (!$this->canOpenComponent($component)) {
-                return;
+            $access = $this->componentAccess($component);
+
+            if ($access === true) {
+                continue;
             }
+
+            if ($access === false) {
+                alert()->error(__('You do not have sufficient permissions for this action.'))->now();
+            } else {
+                // A bug in the application, not a permission problem: log it instead of telling the user.
+                report(new InvalidArgumentException(sprintf('Component %s cannot be opened in a modal: it does not exist or has no #[AllowInModal].', json_encode($component))));
+            }
+
+            // The browser has opened the modal with a spinner. Close it, unless it already shows
+            // other content (opened again from inside the modal), which then stays.
+            if (empty($this->_livewireComponents)) {
+                $this->dispatch('closeModal');
+            }
+
+            return;
         }
 
         $this->_livewireComponents = $livewireComponents;
@@ -92,6 +109,9 @@ class Basic extends Component
         $this->title = $title ?? '';
         $this->size = $size;
         $this->static = $static;
+
+        // Hides the spinner the browser shows from opening until this answer.
+        $this->dispatch('boilerplate-modal-show');
     }
 
     public function updatedTitle()
@@ -116,7 +136,7 @@ class Basic extends Component
     public function render()
     {
         foreach ((array) $this->_livewireComponents as $component) {
-            if (!$this->canOpenComponent($component)) {
+            if ($this->componentAccess($component) !== true) {
                 $this->dispatch('closeModal');
 
                 return view('boilerplate::livewire.modal.basic', [
@@ -132,32 +152,42 @@ class Basic extends Component
         ]);
     }
 
-    private function canOpenComponent(string $alias): bool
+    /**
+     * True when allowed, false when the user lacks the permission, null when the component
+     * cannot be opened in a modal at all (unknown, or without #[AllowInModal]) - that is a bug,
+     * not a permission problem, so the user gets no permission alert for it.
+     *
+     * openModal() and render() run in the same request, once() checks the gate only once per
+     * component and request.
+     */
+    private function componentAccess(string $alias): ?bool
     {
-        try {
-            // Livewire 3 has the ComponentRegistry, Livewire 4 resolves components through its factory
-            $class = class_exists(ComponentRegistry::class)
-                ? app(ComponentRegistry::class)->getClass($alias)
-                : app('livewire.factory')->resolveComponentClass($alias);
-        } catch (ComponentNotFoundException) {
-            return false;
-        }
+        return once(function () use ($alias): ?bool {
+            try {
+                // Livewire 3 has the ComponentRegistry, Livewire 4 resolves components through its factory
+                $class = class_exists(ComponentRegistry::class)
+                    ? app(ComponentRegistry::class)->getClass($alias)
+                    : app('livewire.factory')->resolveComponentClass($alias);
+            } catch (ComponentNotFoundException) {
+                return null;
+            }
 
-        if (!$class) {
-            return false;
-        }
+            if (!$class) {
+                return null;
+            }
 
-        $attribute = $this->resolveAllowInModal($class);
+            $attribute = $this->resolveAllowInModal($class);
 
-        if (!$attribute) {
-            return false;
-        }
+            if (!$attribute) {
+                return null;
+            }
 
-        if ($attribute->ability) {
-            return Gate::allows($attribute->ability, $attribute->arguments);
-        }
+            if ($attribute->ability) {
+                return Gate::allows($attribute->ability, $attribute->arguments);
+            }
 
-        return $attribute->asGuest || auth()->check();
+            return $attribute->asGuest || auth()->check();
+        });
     }
 
     private function resolveAllowInModal(string $class): ?AllowInModal

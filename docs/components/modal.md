@@ -50,6 +50,15 @@ class UserForm extends Component
 Without the attribute the modal stays closed. The check runs both when the modal is opened and on
 every render, so a component can never be injected from the client side.
 
+The modal opens at once and the content follows when the server has checked the permissions; a
+spinner shows when that takes longer than 200 ms. When the user is not allowed to open the component (the gate denies the ability, or a
+guest opens a component without `asGuest`), the modal closes and an error snackbar says
+`You do not have sufficient permissions for this action.` - translate this key in the application,
+e.g. in `lang/cs.json`. A component that cannot be opened in a modal at all (unknown name, missing
+attribute) is a bug, not a permission problem: the modal closes too, without an alert, and the error
+is reported to the log. When a denied
+component is opened from inside an open modal, the open content stays.
+
 > Always pass the ability as a named argument. The older positional form `#[AllowInModal('my-ability')]`
 > put the string into `asGuest`, so the gate was never evaluated and the component was open to
 > guests. Such a declaration is now normalized to `ability` instead.
