@@ -29,9 +29,17 @@
             const loadingEl = myModalEl.querySelector('.modal-loading');
             // True between show() and shown.bs.modal: Bootstrap ignores hide() during the show animation.
             let opening = false;
+            // The spinner shows only when the server takes longer than this, a quick answer does not flash it.
+            const loadingDelay = 200;
+            let loadingTimer = null;
+
+            const hideLoading = () => {
+                clearTimeout(loadingTimer);
+                loadingEl.classList.add('d-none');
+            };
 
             const hideModal = () => {
-                loadingEl.classList.add('d-none');
+                hideLoading();
                 if (opening) {
                     myModalEl.addEventListener('shown.bs.modal', () => bootstrap.Modal.getInstance(myModalEl)?.hide(), {once: true});
                     return;
@@ -55,7 +63,8 @@
                 if (myModalEl.classList.contains('show')) {
                     return;
                 }
-                loadingEl.classList.remove('d-none');
+                clearTimeout(loadingTimer);
+                loadingTimer = setTimeout(() => loadingEl.classList.remove('d-none'), loadingDelay);
                 opening = true;
                 // getOrCreateInstance() keeps the options of the first opening, a new instance
                 // applies static of this one.
@@ -64,7 +73,7 @@
             })
             // Sent by the server once the content may be shown.
             $wire.on('boilerplate-modal-show', () => {
-                loadingEl.classList.add('d-none');
+                hideLoading();
             })
             Livewire.on('closeModal', () => {
                 hideModal();

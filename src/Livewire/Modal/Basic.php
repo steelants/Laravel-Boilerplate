@@ -16,12 +16,6 @@ class Basic extends Component
 {
     private const SIZES = ['sm', 'md', 'lg', 'xl'];
 
-    private const ALLOWED = 'allowed';
-
-    private const DENIED = 'denied';
-
-    private const INVALID = 'invalid';
-
     protected $listeners = [
         'openModal',
         'closeModal',
@@ -90,11 +84,11 @@ class Basic extends Component
         foreach ((array) $livewireComponents as $component) {
             $access = $this->componentAccess($component);
 
-            if ($access === self::ALLOWED) {
+            if ($access === true) {
                 continue;
             }
 
-            if ($access === self::DENIED) {
+            if ($access === false) {
                 alert()->error(__('You do not have sufficient permissions for this action.'))->now();
             } else {
                 // A bug in the application, not a permission problem: log it instead of telling the user.
@@ -142,7 +136,7 @@ class Basic extends Component
     public function render()
     {
         foreach ((array) $this->_livewireComponents as $component) {
-            if ($this->componentAccess($component) !== self::ALLOWED) {
+            if ($this->componentAccess($component) !== true) {
                 $this->dispatch('closeModal');
 
                 return view('boilerplate::livewire.modal.basic', [
@@ -159,36 +153,41 @@ class Basic extends Component
     }
 
     /**
-     * ALLOWED, DENIED when the user lacks the permission, INVALID when the component cannot
-     * be opened in a modal at all (unknown, or without #[AllowInModal]) - that is a bug, not
-     * a permission problem, so the user gets no permission alert for it.
+     * True when allowed, false when the user lacks the permission, null when the component
+     * cannot be opened in a modal at all (unknown, or without #[AllowInModal]) - that is a bug,
+     * not a permission problem, so the user gets no permission alert for it.
+     *
+     * openModal() and render() run in the same request, once() checks the gate only once per
+     * component and request.
      */
-    private function componentAccess(string $alias): string
+    private function componentAccess(string $alias): ?bool
     {
-        try {
-            // Livewire 3 has the ComponentRegistry, Livewire 4 resolves components through its factory
-            $class = class_exists(ComponentRegistry::class)
-                ? app(ComponentRegistry::class)->getClass($alias)
-                : app('livewire.factory')->resolveComponentClass($alias);
-        } catch (ComponentNotFoundException) {
-            return self::INVALID;
-        }
+        return once(function () use ($alias): ?bool {
+            try {
+                // Livewire 3 has the ComponentRegistry, Livewire 4 resolves components through its factory
+                $class = class_exists(ComponentRegistry::class)
+                    ? app(ComponentRegistry::class)->getClass($alias)
+                    : app('livewire.factory')->resolveComponentClass($alias);
+            } catch (ComponentNotFoundException) {
+                return null;
+            }
 
-        if (!$class) {
-            return self::INVALID;
-        }
+            if (!$class) {
+                return null;
+            }
 
-        $attribute = $this->resolveAllowInModal($class);
+            $attribute = $this->resolveAllowInModal($class);
 
-        if (!$attribute) {
-            return self::INVALID;
-        }
+            if (!$attribute) {
+                return null;
+            }
 
-        if ($attribute->ability) {
-            return Gate::allows($attribute->ability, $attribute->arguments) ? self::ALLOWED : self::DENIED;
-        }
+            if ($attribute->ability) {
+                return Gate::allows($attribute->ability, $attribute->arguments);
+            }
 
-        return $attribute->asGuest || auth()->check() ? self::ALLOWED : self::DENIED;
+            return $attribute->asGuest || auth()->check();
+        });
     }
 
     private function resolveAllowInModal(string $class): ?AllowInModal

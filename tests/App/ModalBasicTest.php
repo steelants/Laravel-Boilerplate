@@ -209,6 +209,23 @@ describe('missing permissions', function () {
         Exceptions::assertReported(fn (InvalidArgumentException $e) => str_contains($e->getMessage(), 'modal-without-attribute'));
     });
 
+    it('checks the gate only once per request', function () {
+        $checks = 0;
+        Gate::define('is-modal-admin', function ($user) use (&$checks) {
+            $checks++;
+
+            return $user->name === 'admin';
+        });
+
+        // openModal() and render() both check the component in the same request.
+        Livewire::actingAs((new User())->forceFill(['name' => 'admin']))
+            ->test(Basic::class)
+            ->call('openModal', 'modal-positional-ability-content', 'Admin')
+            ->assertSee('admin content');
+
+        expect($checks)->toBe(1);
+    });
+
     it('shows the content without an alert when the component opens', function () {
         Livewire::actingAs((new User())->forceFill(['name' => 'admin']))
             ->test(Basic::class)
